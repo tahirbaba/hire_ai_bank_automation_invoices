@@ -4,7 +4,8 @@ Run locally with:  uvicorn app.main:app --reload
 """
 
 from fastapi import FastAPI
-from app.routers import extraction_router, categorization_router
+from fastapi.responses import FileResponse
+from app.routers import extraction_router, categorization_router, qbo_router, missing_docs_router
 
 app = FastAPI(
     title="Bank Automation Demo — HireAI",
@@ -14,6 +15,13 @@ app = FastAPI(
 
 app.include_router(extraction_router.router)
 app.include_router(categorization_router.router)
+app.include_router(qbo_router.router)
+app.include_router(missing_docs_router.router)
+
+
+@app.get("/dashboard")
+def dashboard():
+    return FileResponse("app/static/dashboard.html")
 
 
 @app.get("/")

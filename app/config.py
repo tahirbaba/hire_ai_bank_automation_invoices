@@ -5,6 +5,9 @@ variables (.env file). Nothing sensitive is ever hardcoded here.
 
 import os
 from functools import lru_cache
+from dotenv import load_dotenv
+
+load_dotenv()  # reads the .env file and puts its values into os.environ
 
 
 class Settings:
@@ -23,7 +26,10 @@ class Settings:
     QBO_REALM_ID: str = os.getenv("QBO_REALM_ID", "")
 
     # These get refreshed at runtime once OAuth flow completes — starting
-    # values can come from .env for local testing (e.g. from the Playground)
+    # values can come from .env for local testing (e.g. from the Playground).
+    # NOTE: refresh_token rotates every time it's used — the running app
+    # holds the latest one in memory, but .env's copy will go stale after
+    # the first refresh. That's expected for this demo stage.
     QBO_ACCESS_TOKEN: str = os.getenv("QBO_ACCESS_TOKEN", "")
     QBO_REFRESH_TOKEN: str = os.getenv("QBO_REFRESH_TOKEN", "")
 

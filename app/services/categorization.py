@@ -55,44 +55,80 @@ ambiguous (e.g. could be a transfer between own accounts, unclear vendor).
 Return ONLY the JSON array — no prose, no markdown fences, nothing else."""
 
 
+def is_real_transaction(t: dict) -> bool:
+    """
+    Opening/Closing balance lines have both debit AND credit as null —
+    they're statement bookkeeping markers, not actual money movements.
+    We must not categorize or later sync these to QuickBooks as transactions.
+    """
+    return t.get("debit") is not None or t.get("credit") is not None
+
+
 def categorize_transactions(transactions: list, gemini_client, chart_of_accounts: list = None):
     """
     Sends transactions to Gemini for categorization. Returns each transaction
     enriched with category + confidence, plus a 'needs_review' flag for
-    anything below CONFIDENCE_THRESHOLD.
+    anything below CONFIDENCE_THRESHOLD OR anything Gemini itself couldn't
+    categorize (category == "Uncategorized / Needs Review").
+
+    Balance-marker rows (opening/closing balance — no debit or credit) are
+    passed through untouched, tagged as non-transactions, and skipped from
+    the categorization call entirely.
     """
     if chart_of_accounts is None:
         chart_of_accounts = DEFAULT_CHART_OF_ACCOUNTS
 
-    # Only send the fields relevant to categorization (keeps prompt small)
-    slim_transactions = [
-        {"date": t["date"], "description": t["description"]}
-        for t in transactions
-    ]
+    real_transactions = [t for t in transactions if is_real_transaction(t)]
+    marker_rows = [t for t in transactions if not is_real_transaction(t)]
 
-    prompt = build_prompt(slim_transactions, chart_of_accounts)
-
-    response = gemini_client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[prompt],
-    )
-
-    text = response.text.strip()
-    text = re.sub(r"^```json\s*|\s*```$", "", text).strip()
-    categorized = json.loads(text)
-
-    # Merge categorization results back with the original transaction data
-    # (so we don't lose debit/credit/balance fields)
     results = []
-    for original, cat in zip(transactions, categorized):
-        confidence = cat.get("confidence", 0)
-        merged = {
-            **original,
-            "category": cat.get("category", "Uncategorized / Needs Review"),
-            "confidence": confidence,
-            "needs_review": confidence < CONFIDENCE_THRESHOLD,
-        }
-        results.append(merged)
+
+    # Balance markers: tag clearly, never send to Gemini, never flagged for
+    # review (they're not something a human needs to fix — they're just
+    # not transactions at all).
+    for m in marker_rows:
+        results.append({
+            **m,
+            "category": "N/A (statement balance marker)",
+            "confidence": None,
+            "needs_review": False,
+            "is_transaction": False,
+        })
+
+    if real_transactions:
+        slim_transactions = [
+            {"date": t["date"], "description": t["description"]}
+            for t in real_transactions
+        ]
+        prompt = build_prompt(slim_transactions, chart_of_accounts)
+
+        response = gemini_client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=[prompt],
+        )
+
+        text = response.text.strip()
+        text = re.sub(r"^```json\s*|\s*```$", "", text).strip()
+        categorized = json.loads(text)
+
+        for original, cat in zip(real_transactions, categorized):
+            confidence = cat.get("confidence", 0)
+            category = cat.get("category", "Uncategorized / Needs Review")
+            needs_review = (
+                confidence < CONFIDENCE_THRESHOLD
+                or "uncategorized" in category.lower()
+            )
+            results.append({
+                **original,
+                "category": category,
+                "confidence": confidence,
+                "needs_review": needs_review,
+                "is_transaction": True,
+            })
+
+    # Preserve original chronological order (we split into two lists above)
+    order = {(t["date"], t["description"]): i for i, t in enumerate(transactions)}
+    results.sort(key=lambda t: order.get((t["date"], t["description"]), 0))
 
     return results
 

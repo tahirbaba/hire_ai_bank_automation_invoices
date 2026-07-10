@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HireAI — Bank Reconciliation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #16233A;
+    --paper: #F5F6F4;
+    --paper-raised: #FFFFFF;
+    --ledger-green: #1F7A5C;
+    --ledger-green-light: #E4F1EC;
+    --amber: #B5791F;
+    --amber-light: #FBF0DE;
+    --slate: #5B6472;
+    --line: #DCE1E6;
+    --coral: #B4483A;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 36px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-raised);
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .brand-mark {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 21px;
+    letter-spacing: -0.01em;
+  }
+  .brand-sub {
+    font-size: 13px;
+    color: var(--slate);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .client-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--slate);
+  }
+  .client-field input {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 10px;
+    background: var(--paper);
+    color: var(--ink);
+    width: 140px;
+  }
+  .client-field input:focus { outline: 2px solid var(--ledger-green); outline-offset: 1px; }
+
+  .container {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 48px 36px 100px;
+  }
+
+  .hero {
+    margin-bottom: 44px;
+  }
+  .hero h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 500;
+    font-size: 34px;
+    line-height: 1.2;
+    margin: 0 0 10px;
+    letter-spacing: -0.01em;
+  }
+  .hero p {
+    color: var(--slate);
+    font-size: 15px;
+    max-width: 560px;
+    line-height: 1.6;
+    margin: 0;
+  }
+
+  /* Stepper — a real sequence, so numbering earns its place */
+  .stepper {
+    display: flex;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--paper-raised);
+    overflow: hidden;
+    margin-bottom: 32px;
+  }
+  .step {
+    flex: 1;
+    padding: 16px 18px;
+    border-right: 1px solid var(--line);
+    position: relative;
+    transition: background 0.3s ease;
+  }
+  .step:last-child { border-right: none; }
+  .step-num {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--slate);
+    display: block;
+    margin-bottom: 4px;
+  }
+  .step-label {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .step.active { background: var(--ledger-green-light); }
+  .step.active .step-num { color: var(--ledger-green); }
+  .step.done .step-num::after { content: " ✓"; color: var(--ledger-green); }
+  .step.error { background: #FBEAE7; }
+  .step.error .step-num { color: var(--coral); }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 1.5px dashed var(--line);
+    border-radius: 12px;
+    background: var(--paper-raised);
+    padding: 40px;
+    text-align: center;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .upload-zone.drag { border-color: var(--ledger-green); background: var(--ledger-green-light); }
+  .upload-zone p { color: var(--slate); font-size: 14px; margin: 10px 0 18px; }
+  .upload-zone .filename {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--ink);
+    margin-top: 10px;
+  }
+
+  input[type="file"] { display: none; }
+
+  .btn {
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    border: none;
+    border-radius: 8px;
+    padding: 11px 22px;
+    cursor: pointer;
+    transition: transform 0.1s ease, box-shadow 0.15s ease;
+  }
+  .btn-primary { background: var(--ink); color: var(--paper-raised); }
+  .btn-primary:hover { box-shadow: 0 2px 10px rgba(22,35,58,0.25); }
+  .btn-primary:disabled { background: var(--line); color: var(--slate); cursor: not-allowed; box-shadow: none; }
+  .btn-primary:active:not(:disabled) { transform: scale(0.98); }
+
+  /* Sections */
+  .section {
+    margin-top: 40px;
+    opacity: 0;
+    transform: translateY(6px);
+    animation: rise 0.45s ease forwards;
+  }
+  @keyframes rise { to { opacity: 1; transform: translateY(0); } }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 10px;
+  }
+  .section-head h2 {
+    font-family: 'Fraunces', serif;
+    font-weight: 500;
+    font-size: 19px;
+    margin: 0;
+  }
+  .section-meta {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    color: var(--slate);
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--slate);
+    font-weight: 600;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  td {
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  .num { font-family: 'IBM Plex Mono', monospace; text-align: right; white-space: nowrap; }
+  .desc { color: var(--ink); }
+  .muted { color: var(--slate); }
+
+  .pill {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-family: 'Inter', sans-serif;
+  }
+  .pill-income { background: var(--ledger-green-light); color: var(--ledger-green); }
+  .pill-expense { background: #EEF0F1; color: var(--slate); }
+  .pill-review { background: var(--amber-light); color: var(--amber); }
+  .pill-marker { background: #EEF0F1; color: var(--slate); font-style: italic; }
+
+  .stamp {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--ledger-green);
+  }
+  .stamp.skip { color: var(--slate); }
+
+  /* Email drafts */
+  .draft-card {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+  .draft-subject {
+    font-weight: 600;
+    font-size: 13.5px;
+    margin-bottom: 6px;
+  }
+  .draft-body {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--slate);
+    white-space: pre-wrap;
+    line-height: 1.6;
+    border-top: 1px dashed var(--line);
+    padding-top: 10px;
+    margin-top: 8px;
+  }
+
+  .empty-note {
+    font-size: 13px;
+    color: var(--slate);
+    font-style: italic;
+    padding: 12px 0;
+  }
+
+  .summary-strip {
+    display: flex;
+    gap: 24px;
+    margin-top: 8px;
+  }
+  .summary-item { }
+  .summary-num {
+    font-family: 'Fraunces', serif;
+    font-size: 26px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .summary-label {
+    font-size: 11px;
+    color: var(--slate);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 4px;
+  }
+
+  .error-box {
+    background: #FBEAE7;
+    border: 1px solid #EBC5BE;
+    color: var(--coral);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .section, .step { animation: none !important; transition: none !important; }
+  }
+
+  @media (max-width: 640px) {
+    .stepper { flex-direction: column; }
+    .step { border-right: none; border-bottom: 1px solid var(--line); }
+    .container { padding: 32px 20px 80px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <span class="brand-mark">HireAI</span>
+    <span class="brand-sub">/ bank reconciliation</span>
+  </div>
+  <div class="client-field">
+    <label for="clientName">Client</label>
+    <input type="text" id="clientName" value="Dr. Zardova" />
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="hero">
+    <h1>From bank statement to reconciled books, automatically.</h1>
+    <p>Upload a statement. The pipeline extracts every transaction, categorizes it, syncs it to QuickBooks, and drafts follow-ups for anything missing a supporting document.</p>
+  </div>
+
+  <div class="stepper" id="stepper">
+    <div class="step" data-step="extraction"><span class="step-num">01 · Extraction</span><span class="step-label">Read the statement</span></div>
+    <div class="step" data-step="categorization"><span class="step-num">02 · Categorization</span><span class="step-label">Assign accounts</span></div>
+    <div class="step" data-step="sync"><span class="step-num">03 · QuickBooks</span><span class="step-label">Sync entries</span></div>
+    <div class="step" data-step="missing"><span class="step-num">04 · Follow-ups</span><span class="step-label">Draft requests</span></div>
+  </div>
+
+  <div class="upload-zone" id="uploadZone">
+    <div id="uploadPrompt">
+      <p>Drop a statement PDF here, or choose a file to begin.</p>
+      <button class="btn btn-primary" id="chooseBtn">Choose statement (PDF)</button>
+      <input type="file" id="fileInput" accept="application/pdf" />
+    </div>
+    <div class="filename" id="fileNameDisplay"></div>
+  </div>
+
+  <div id="results"></div>
+
+</div>
+
+<script>
+const API = window.location.origin;
+const fileInput = document.getElementById('fileInput');
+const chooseBtn = document.getElementById('chooseBtn');
+const uploadZone = document.getElementById('uploadZone');
+const fileNameDisplay = document.getElementById('fileNameDisplay');
+const uploadPrompt = document.getElementById('uploadPrompt');
+const resultsEl = document.getElementById('results');
+const clientNameInput = document.getElementById('clientName');
+
+chooseBtn.addEventListener('click', () => fileInput.click());
+
+['dragover', 'dragenter'].forEach(evt =>
+  uploadZone.addEventListener(evt, e => { e.preventDefault(); uploadZone.classList.add('drag'); })
+);
+['dragleave', 'drop'].forEach(evt =>
+  uploadZone.addEventListener(evt, e => { e.preventDefault(); uploadZone.classList.remove('drag'); })
+);
+uploadZone.addEventListener('drop', e => {
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+
+function setStep(name, state) {
+  const el = document.querySelector(`.step[data-step="${name}"]`);
+  el.classList.remove('active', 'done', 'error');
+  if (state) el.classList.add(state);
+}
+
+function resetSteps() {
+  ['extraction','categorization','sync','missing'].forEach(s => setStep(s, null));
+}
+
+async function handleFile(file) {
+  fileNameDisplay.textContent = `Selected: ${file.name}`;
+  resultsEl.innerHTML = '';
+  resetSteps();
+  chooseBtn.disabled = true;
+  chooseBtn.textContent = 'Processing…';
+
+  const clientName = clientNameInput.value || 'there';
+
+  try {
+    // Stage 1 — Extraction
+    setStep('extraction', 'active');
+    const extractionRes = await postFile('/extraction/upload-statement', file);
+    setStep('extraction', 'done');
+    renderExtraction(extractionRes);
+
+    // Stage 2 — Categorization
+    setStep('categorization', 'active');
+    const catRes = await postFile('/categorization/process-statement', file);
+    setStep('categorization', 'done');
+    renderCategorization(catRes);
+
+    // Stage 3 — QBO Sync
+    setStep('sync', 'active');
+    const syncRes = await postFile('/qbo/sync-statement', file);
+    setStep('sync', 'done');
+    renderSync(syncRes);
+
+    // Stage 4 — Missing docs
+    setStep('missing', 'active');
+    const missingRes = await postFile(`/missing-docs/check-statement?client_name=${encodeURIComponent(clientName)}`, file);
+    setStep('missing', 'done');
+    renderMissing(missingRes);
+
+  } catch (err) {
+    renderError(err.message);
+  } finally {
+    chooseBtn.disabled = false;
+    chooseBtn.textContent = 'Choose statement (PDF)';
+  }
+}
+
+async function postFile(path, file) {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(API + path, { method: 'POST', body: form });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(`${path} failed: ${errBody.detail || res.statusText}`);
+  }
+  return res.json();
+}
+
+function section(id, title, meta) {
+  const div = document.createElement('div');
+  div.className = 'section';
+  div.id = id;
+  div.innerHTML = `<div class="section-head"><h2>${title}</h2><span class="section-meta">${meta || ''}</span></div>`;
+  resultsEl.appendChild(div);
+  return div;
+}
+
+function money(n) {
+  if (n === null || n === undefined) return '—';
+  return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderExtraction(data) {
+  const sec = section('sec-extraction', 'Extracted transactions', `${data.transaction_count} rows · ${data.method_used.replace('_',' ')}`);
+  let rows = data.transactions.map(t => `
+    <tr>
+      <td class="muted">${t.date}</td>
+      <td class="desc">${t.description}</td>
+      <td class="num">${t.debit ? money(t.debit) : ''}</td>
+      <td class="num">${t.credit ? money(t.credit) : ''}</td>
+      <td class="num muted">${money(t.balance)}</td>
+    </tr>`).join('');
+  sec.innerHTML += `<table>
+    <thead><tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function renderCategorization(data) {
+  const sec = section('sec-cat', 'Categorized', `${data.needs_review_count} flagged for review`);
+  let rows = data.transactions.filter(t => t.is_transaction).map(t => {
+    const pillClass = t.needs_review ? 'pill-review' : (t.credit ? 'pill-income' : 'pill-expense');
+    return `<tr>
+      <td class="muted">${t.date}</td>
+      <td class="desc">${t.description}</td>
+      <td><span class="pill ${pillClass}">${t.category}</span></td>
+      <td class="num">${t.credit ? '+' + money(t.credit) : '−' + money(t.debit)}</td>
+    </tr>`;
+  }).join('');
+  sec.innerHTML += `<table>
+    <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function renderSync(data) {
+  const sec = section('sec-sync', 'QuickBooks sync', `${data.synced_to_qbo} synced · ${data.skipped} skipped`);
+  const summary = document.createElement('div');
+  summary.className = 'summary-strip';
+  summary.innerHTML = `
+    <div class="summary-item"><div class="summary-num">${data.synced_to_qbo}</div><div class="summary-label">Synced</div></div>
+    <div class="summary-item"><div class="summary-num">${data.skipped}</div><div class="summary-label">Skipped</div></div>`;
+  sec.appendChild(summary);
+
+  let rows = data.details.map(d => {
+    const stampText = d.skipped ? `skipped — ${d.reason}` : `posted → ${d.category}`;
+    return `<tr>
+      <td class="muted">${d.date}</td>
+      <td class="desc">${d.description}</td>
+      <td class="stamp ${d.skipped ? 'skip' : ''}">${stampText}</td>
+    </tr>`;
+  }).join('');
+  const table = document.createElement('table');
+  table.innerHTML = `<thead><tr><th>Date</th><th>Description</th><th>Result</th></tr></thead><tbody>${rows}</tbody>`;
+  sec.appendChild(table);
+}
+
+function renderMissing(data) {
+  const sec = section('sec-missing', 'Follow-up drafts', `${data.documents_missing} of ${data.documents_needed} documents missing`);
+  if (data.follow_up_drafts.length === 0) {
+    sec.innerHTML += `<div class="empty-note">Nothing missing — every transaction that needed a document already has one.</div>`;
+    return;
+  }
+  data.follow_up_drafts.forEach(d => {
+    const card = document.createElement('div');
+    card.className = 'draft-card';
+    card.innerHTML = `
+      <div class="draft-subject">${d.email_draft.subject}</div>
+      <div class="muted" style="font-size:12px;">${d.description} · ${money(d.amount)} · ${d.category}</div>
+      <div class="draft-body">${d.email_draft.body}</div>`;
+    sec.appendChild(card);
+  });
+}
+
+function renderError(msg) {
+  const sec = section('sec-error', 'Something went wrong');
+  sec.innerHTML += `<div class="error-box">${msg}</div>`;
+}
+</script>
+
+</body>
+</html>
