@@ -13,6 +13,7 @@ import os
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from google import genai
+from dotenv import set_key
 
 from app.config import get_settings
 from app.services.extraction import extract_transactions
@@ -20,6 +21,23 @@ from app.services.categorization import categorize_transactions
 from app.services.qbo_client import QBOClient
 
 router = APIRouter(prefix="/qbo", tags=["qbo-sync"])
+
+ENV_FILE_PATH = ".env"
+
+
+def persist_new_refresh_token(new_token: str):
+    """
+    Writes the rotated refresh token back to .env so it survives a server
+    restart. Intuit invalidates the old token the moment it issues this
+    new one, so without this, restarting the server between syncs breaks
+    the connection with 'invalid_grant'.
+    """
+    try:
+        set_key(ENV_FILE_PATH, "QBO_REFRESH_TOKEN", new_token)
+    except Exception as e:
+        # Don't let a failed write crash the sync itself — just warn loudly
+        # so it's visible in the server logs if this ever happens.
+        print(f"WARNING: could not persist rotated QBO refresh token to .env: {e}")
 
 # In-memory dedup store for the demo. In production this must be a real
 # database table (e.g. a `synced_transactions` table keyed by fingerprint),
@@ -41,6 +59,7 @@ async def list_bank_accounts():
         refresh_token=settings.QBO_REFRESH_TOKEN,
         realm_id=settings.QBO_REALM_ID,
         base_url=settings.qbo_base_url,
+        on_refresh_token_rotated=persist_new_refresh_token,
     )
     try:
         accounts = qbo.list_bank_accounts()
@@ -76,6 +95,7 @@ async def sync_statement(file: UploadFile = File(...)):
         refresh_token=settings.QBO_REFRESH_TOKEN,
         realm_id=settings.QBO_REALM_ID,
         base_url=settings.qbo_base_url,
+        on_refresh_token_rotated=persist_new_refresh_token,
     )
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:

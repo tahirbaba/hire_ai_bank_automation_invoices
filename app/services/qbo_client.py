@@ -19,12 +19,16 @@ TOKEN_URL = "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer"
 
 
 class QBOClient:
-    def __init__(self, client_id, client_secret, refresh_token, realm_id, base_url):
+    def __init__(self, client_id, client_secret, refresh_token, realm_id, base_url, on_refresh_token_rotated=None):
         self.client_id = client_id
         self.client_secret = client_secret
         self.refresh_token = refresh_token
         self.realm_id = realm_id
         self.base_url = base_url  # sandbox or production, from settings.qbo_base_url
+        # Optional callback: called with the NEW refresh token every time
+        # Intuit rotates it, so callers can persist it (e.g. write to .env)
+        # and survive a server restart without breaking the chain.
+        self.on_refresh_token_rotated = on_refresh_token_rotated
 
         self.access_token = None
         self.access_token_expires_at = None
@@ -61,8 +65,10 @@ class QBOClient:
         # IMPORTANT: Intuit rotates the refresh_token on every use.
         # We must save the new one, or the next refresh will fail.
         new_refresh_token = data.get("refresh_token")
-        if new_refresh_token:
+        if new_refresh_token and new_refresh_token != self.refresh_token:
             self.refresh_token = new_refresh_token
+            if self.on_refresh_token_rotated:
+                self.on_refresh_token_rotated(new_refresh_token)
 
         return data
 

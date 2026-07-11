@@ -88,7 +88,7 @@ credit (number or null), balance (number or null).
 Return ONLY the JSON array — no prose, no markdown fences, nothing else."""
 
     response = gemini_client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-flash-latest",
         contents=[
             types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"),
             prompt,

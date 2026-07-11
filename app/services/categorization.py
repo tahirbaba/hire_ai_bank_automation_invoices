@@ -103,7 +103,7 @@ def categorize_transactions(transactions: list, gemini_client, chart_of_accounts
         prompt = build_prompt(slim_transactions, chart_of_accounts)
 
         response = gemini_client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-flash-latest",
             contents=[prompt],
         )
 
