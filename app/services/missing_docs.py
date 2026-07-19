@@ -122,6 +122,6 @@ if __name__ == "__main__":
 
     print("\n--- Sample email draft ---\n")
     missing_one = next(t for t in tagged if t["needs_document"] and not t["document_received"])
-    email = build_missing_doc_email(missing_one, client_name="Dr. Zardova")
+    email = build_missing_doc_email(missing_one, client_name="the client")
     print("Subject:", email["subject"])
     print(email["body"])

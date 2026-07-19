@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>HireAI — Bank Reconciliation</title>
+<title>HikmaAutomation — Bank Reconciliation</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -317,12 +317,12 @@
 
 <div class="topbar">
   <div class="brand">
-    <span class="brand-mark">HireAI</span>
+    <span class="brand-mark">HikmaAutomation</span>
     <span class="brand-sub">/ bank reconciliation</span>
   </div>
   <div class="client-field">
     <label for="clientName">Client</label>
-    <input type="text" id="clientName" value="Dr. Zardova" />
+    <input type="text" id="clientName" placeholder="Client name" value="" />
   </div>
 </div>
 
@@ -399,27 +399,27 @@ async function handleFile(file) {
   const clientName = clientNameInput.value || 'there';
 
   try {
-    // Stage 1 — Extraction
+    // Stage 1 — Extraction (the ONLY step that uploads the actual file)
     setStep('extraction', 'active');
     const extractionRes = await postFile('/extraction/upload-statement', file);
     setStep('extraction', 'done');
     renderExtraction(extractionRes);
 
-    // Stage 2 — Categorization
+    // Stage 2 — Categorization (reuses Stage 1's transactions — no re-upload, no re-extraction)
     setStep('categorization', 'active');
-    const catRes = await postFile('/categorization/process-statement', file);
+    const catRes = await postJSON('/categorization/categorize', { transactions: extractionRes.transactions });
     setStep('categorization', 'done');
     renderCategorization(catRes);
 
-    // Stage 3 — QBO Sync
+    // Stage 3 — QBO Sync (reuses Stage 2's already-categorized transactions)
     setStep('sync', 'active');
-    const syncRes = await postFile('/qbo/sync-statement', file);
+    const syncRes = await postJSON('/qbo/sync', { transactions: catRes.transactions });
     setStep('sync', 'done');
     renderSync(syncRes);
 
-    // Stage 4 — Missing docs
+    // Stage 4 — Missing docs (reuses Stage 2's already-categorized transactions)
     setStep('missing', 'active');
-    const missingRes = await postFile(`/missing-docs/check-statement?client_name=${encodeURIComponent(clientName)}`, file);
+    const missingRes = await postJSON('/missing-docs/check', { transactions: catRes.transactions, client_name: clientName });
     setStep('missing', 'done');
     renderMissing(missingRes);
 
@@ -431,15 +431,52 @@ async function handleFile(file) {
   }
 }
 
-async function postFile(path, file) {
-  const form = new FormData();
-  form.append('file', file);
-  const res = await fetch(API + path, { method: 'POST', body: form });
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error(`${path} failed: ${errBody.detail || res.statusText}`);
+// Safety-net timeout so the UI never sits on "Processing…" forever —
+// after 90s it fails fast with a clear, retryable error instead of hanging.
+const REQUEST_TIMEOUT_MS = 90000;
+
+async function withTimeout(fetchPromiseFactory, path) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetchPromiseFactory(controller.signal);
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error(`${path} timed out after ${REQUEST_TIMEOUT_MS / 1000}s — please try again.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return res.json();
+}
+
+async function postFile(path, file) {
+  return withTimeout(async (signal) => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch(API + path, { method: 'POST', body: form, signal });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(`${path} failed: ${errBody.detail || res.statusText}`);
+    }
+    return res.json();
+  }, path);
+}
+
+async function postJSON(path, payload) {
+  return withTimeout(async (signal) => {
+    const res = await fetch(API + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(`${path} failed: ${errBody.detail || res.statusText}`);
+    }
+    return res.json();
+  }, path);
 }
 
 function section(id, title, meta) {

@@ -11,7 +11,7 @@ import tempfile
 import os
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
-from google import genai
+from app.services.ai_client import get_gemini_client
 
 from app.config import get_settings
 from app.services.extraction import extract_transactions
@@ -39,7 +39,7 @@ async def upload_statement(file: UploadFile = File(...)):
     try:
         gemini_client = None
         if settings.GEMINI_API_KEY:
-            gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+            gemini_client = get_gemini_client(settings.GEMINI_API_KEY)
 
         result = extract_transactions(tmp_path, gemini_client=gemini_client)
         return {

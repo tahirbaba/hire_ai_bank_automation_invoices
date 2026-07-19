@@ -12,7 +12,7 @@ miscategorization errors.
 import json
 import re
 
-# Generic starter chart of accounts — replace with Dr. Zardova's real list
+# Generic starter chart of accounts — replace with the client's real list
 # once she sends it (per our email request).
 DEFAULT_CHART_OF_ACCOUNTS = [
     "Client Revenue",

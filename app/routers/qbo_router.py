@@ -4,16 +4,18 @@ Router: /qbo
 Full end-to-end demo endpoint: upload statement -> extract -> categorize
 -> push non-duplicate real transactions into QuickBooks sandbox.
 
-This is the endpoint the actual demo walkthrough for Dr. Zardova will use.
+This is the endpoint the actual demo walkthrough for the client will use.
 """
 
 import shutil
 import tempfile
 import os
+from typing import List, Dict, Any
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
-from google import genai
+from app.services.ai_client import get_gemini_client
 from dotenv import set_key
+from pydantic import BaseModel
 
 from app.config import get_settings
 from app.services.extraction import extract_transactions
@@ -23,6 +25,10 @@ from app.services.qbo_client import QBOClient
 router = APIRouter(prefix="/qbo", tags=["qbo-sync"])
 
 ENV_FILE_PATH = ".env"
+
+
+class SyncPayload(BaseModel):
+    transactions: List[Dict[str, Any]]
 
 
 def persist_new_refresh_token(new_token: str):
@@ -68,6 +74,58 @@ async def list_bank_accounts():
         raise HTTPException(status_code=502, detail=str(e))
 
 
+@router.post("/sync")
+async def sync_transactions(payload: SyncPayload):
+    """
+    Fast path: pushes transactions that were ALREADY extracted (Stage 1)
+    and categorized (Stage 2) — no re-upload, no re-extraction, no
+    re-categorization. This is what cuts the pipeline from ~7 Gemini calls
+    down to 2 total (both happening earlier in the flow).
+    """
+    settings = get_settings()
+
+    missing = [name for name, val in {
+        "QBO_CLIENT_ID": settings.QBO_CLIENT_ID,
+        "QBO_CLIENT_SECRET": settings.QBO_CLIENT_SECRET,
+        "QBO_REFRESH_TOKEN": settings.QBO_REFRESH_TOKEN,
+        "QBO_REALM_ID": settings.QBO_REALM_ID,
+    }.items() if not val]
+    if missing:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Missing required .env values: {', '.join(missing)}"
+        )
+
+    qbo = QBOClient(
+        client_id=settings.QBO_CLIENT_ID,
+        client_secret=settings.QBO_CLIENT_SECRET,
+        refresh_token=settings.QBO_REFRESH_TOKEN,
+        realm_id=settings.QBO_REALM_ID,
+        base_url=settings.qbo_base_url,
+        on_refresh_token_rotated=persist_new_refresh_token,
+    )
+
+    sync_results = []
+    for tx in payload.transactions:
+        result = qbo.push_transaction(tx, seen_fingerprints=_seen_fingerprints)
+        sync_results.append({
+            "date": tx.get("date"),
+            "description": tx.get("description"),
+            "category": tx.get("category"),
+            "needs_review": tx.get("needs_review", False),
+            **result,
+        })
+
+    synced_count = sum(1 for r in sync_results if not r.get("skipped"))
+    skipped_count = len(sync_results) - synced_count
+
+    return {
+        "synced_to_qbo": synced_count,
+        "skipped": skipped_count,
+        "details": sync_results,
+    }
+
+
 @router.post("/sync-statement")
 async def sync_statement(file: UploadFile = File(...)):
     if not file.filename.lower().endswith(".pdf"):
@@ -88,7 +146,7 @@ async def sync_statement(file: UploadFile = File(...)):
             detail=f"Missing required .env values: {', '.join(missing)}"
         )
 
-    gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    gemini_client = get_gemini_client(settings.GEMINI_API_KEY)
     qbo = QBOClient(
         client_id=settings.QBO_CLIENT_ID,
         client_secret=settings.QBO_CLIENT_SECRET,

@@ -14,7 +14,7 @@ Strategy:
 
 NOTE ON DATA PRIVACY: Google's free tier may use submitted data to improve
 their models (outside EU/UK). Fine for our own test/dummy statements —
-but for Dr. Zardova's real client data, we should switch this fallback to
+but for the client's real client data, we should switch this fallback to
 a paid API (Claude/OpenAI) before going live, to honor the data-privacy
 commitment made to her.
 """
